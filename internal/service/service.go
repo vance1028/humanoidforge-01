@@ -137,17 +137,14 @@ func (s *Service) CreateRobotTask(ctx context.Context, meta RequestMeta, in repo
 	}
 	var task domain.RobotTask
 	err := s.repo.InTx(ctx, func(tx repository.Repository) error {
-		_, ok := tx.(interface {
+		placement, ok := tx.(interface {
 			ValidateMissionRobotUnit(context.Context, string, string) error
 		})
 		if !ok {
 			return fmt.Errorf("task placement repository unavailable")
 		}
-		if in.MissionID == "" {
-			return fmt.Errorf("task mission is required: %w", domain.ErrConflict)
-		}
-		if in.RobotUnitID == "" {
-			return fmt.Errorf("task robot is required: %w", domain.ErrConflict)
+		if err := placement.ValidateMissionRobotUnit(ctx, in.MissionID, in.RobotUnitID); err != nil {
+			return err
 		}
 		var err error
 		task, err = tx.CreateRobotTask(ctx, in)
