@@ -22,20 +22,24 @@ func (s *Service) CreateRobotTasksBulk(ctx context.Context, meta RequestMeta, re
 	}
 	var robot_tasks []domain.RobotTask
 	err := s.repo.InTx(ctx, func(tx repository.Repository) error {
+		repo, ok := tx.(interface {
+			CreateRobotTask(context.Context, repository.RobotTaskInput) (domain.RobotTask, error)
+			ValidateMissionRobotUnit(context.Context, string, string) error
+		})
+		if !ok {
+			return fmt.Errorf("task placement repository unavailable")
+		}
 		for _, input := range inputs {
-			_, ok := tx.(interface {
-				ValidateMissionRobotUnit(context.Context, string, string) error
-			})
-			if !ok {
-				return fmt.Errorf("task placement repository unavailable")
-			}
 			if input.MissionID == "" {
 				return fmt.Errorf("task mission is required: %w", domain.ErrConflict)
 			}
 			if input.RobotUnitID == "" {
 				return fmt.Errorf("task robot is required: %w", domain.ErrConflict)
 			}
-			task, err := tx.CreateRobotTask(ctx, input)
+			if err := repo.ValidateMissionRobotUnit(ctx, input.MissionID, input.RobotUnitID); err != nil {
+				return err
+			}
+			task, err := repo.CreateRobotTask(ctx, input)
 			if err != nil {
 				return err
 			}
